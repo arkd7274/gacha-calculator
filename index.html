@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>抽卡概率计算器</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app-container">
+    <header class="app-header">
+      <div>
+        <h1>抽卡概率计算器</h1>
+        <p class="subtitle">精确动态规划计算 · 支持正向出货预测、指定抽数速查与反向欧非分析</p>
+      </div>
+    </header>
+
+    <section class="preset-section">
+      <div class="section-label">快捷卡池预设</div>
+      <div class="preset-bar" id="presetBar"></div>
+      <p class="preset-desc" id="presetDesc"></p>
+    </section>
+
+    <main class="main-grid">
+      <!-- Left: Pool Rules -->
+      <section class="card">
+        <div class="card-title">
+          <span>卡池规则配置</span>
+          <span class="badge" id="ruleModeBadge">自定义</span>
+        </div>
+
+        <div class="form-grid">
+          <div class="field">
+            <label for="baseRate">基础出金率（最高稀有度）</label>
+            <div class="input-wrap has-unit">
+              <input type="number" id="baseRate" min="0.001" max="100" step="0.1" value="2" />
+              <span class="input-unit">%</span>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="upRate">UP 占出金比例</label>
+            <div class="input-wrap has-unit">
+              <input type="number" id="upRate" min="0.01" max="100" step="1" value="50" />
+              <span class="input-unit">%</span>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="softPityStart">软保底起始抽数</label>
+            <div class="input-wrap has-unit">
+              <input type="number" id="softPityStart" min="0" max="500" step="1" value="51" />
+              <span class="input-unit">抽</span>
+            </div>
+            <span class="field-hint">填 0 表示无概率递增</span>
+          </div>
+
+          <div class="field">
+            <label for="softPityStep">软保底每抽递增</label>
+            <div class="input-wrap has-unit">
+              <input type="number" id="softPityStep" min="0" max="100" step="0.5" value="2" />
+              <span class="input-unit">%</span>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="hardPity">硬保底抽数</label>
+            <div class="input-wrap has-unit">
+              <input type="number" id="hardPity" min="0" max="500" step="1" value="99" />
+              <span class="input-unit">抽</span>
+            </div>
+            <span class="field-hint">填 0 表示无硬保底</span>
+          </div>
+
+          <div class="field">
+            <label for="sparkPulls">井（满抽兑换 1 个）</label>
+            <div class="input-wrap has-unit">
+              <input type="number" id="sparkPulls" min="0" max="1000" step="10" value="0" />
+              <span class="input-unit">抽</span>
+            </div>
+            <span class="field-hint">如 300 井；填 0 表示无井</span>
+          </div>
+
+          <div class="field full">
+            <label for="firstUpPityPulls">首次定向保底抽数（如方舟标准池 150 抽）</label>
+            <div class="input-wrap has-unit">
+              <input type="number" id="firstUpPityPulls" min="0" max="1000" step="10" value="150" />
+              <span class="input-unit">抽</span>
+            </div>
+            <span class="field-hint">前 N 抽未出 UP 时，下一个最高稀有度必为 UP（仅触发一次，填 0 关闭）</span>
+          </div>
+
+          <div class="field full">
+            <label class="checkbox-row">
+              <input type="checkbox" id="hasGuarantee" />
+              <span>开启常规大小保底（出金歪了后，下次出金必为目标 UP）</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="rule-summary" id="ruleSummary"></div>
+      </section>
+
+      <!-- Right: Calculator Workspace -->
+      <section class="card">
+        <div class="tabs">
+          <button class="tab-btn active" data-tab="forward">正向概率预测</button>
+          <button class="tab-btn" data-tab="reverse">反向抽卡分析（验血）</button>
+        </div>
+
+        <!-- Tab 1: Forward Prediction -->
+        <div class="tab-panel active" id="panel-forward">
+          <div class="form-grid three-col">
+            <div class="field">
+              <label for="fwdPulls">现有抽数</label>
+              <div class="input-wrap has-unit">
+                <input type="number" id="fwdPulls" min="1" max="2000" step="1" value="100" />
+                <span class="input-unit">抽</span>
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="fwdTarget">期望目标 UP 数量</label>
+              <div class="input-wrap has-unit">
+                <input type="number" id="fwdTarget" min="1" max="20" step="1" value="1" />
+                <span class="input-unit">个</span>
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="fwdPity">当前已垫抽数</label>
+              <div class="input-wrap has-unit">
+                <input type="number" id="fwdPity" min="0" max="499" step="1" value="0" />
+                <span class="input-unit">抽</span>
+              </div>
+            </div>
+
+            <div class="field full" id="fwdGuaranteeWrap">
+              <label class="checkbox-row">
+                <input type="checkbox" id="fwdGuaranteed" />
+                <span>当前已处于大保底状态（下一次出金必为目标 UP）</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="stat-grid">
+            <div class="stat-card">
+              <div class="stat-label">
+                <span>现有 <strong id="availPullLabel">100</strong> 抽达成目标的概率</span>
+                <span class="badge" id="availSparkBadge" style="display:none;">含井</span>
+              </div>
+              <div class="stat-value" id="availProbMain">--</div>
+              <div class="stat-sub" id="availProbSub"></div>
+            </div>
+
+            <div class="stat-card highlight">
+              <div class="query-inline">
+                <span>速查：</span>
+                <input type="number" id="fwdQueryPull" min="1" max="2000" step="1" value="50" />
+                <span>抽出目标的概率</span>
+              </div>
+              <div class="stat-value" id="queryProbMain">--</div>
+              <div class="stat-sub" id="queryProbSub"></div>
+              <input type="range" class="query-slider" id="fwdQuerySlider" min="1" max="600" value="50" />
+            </div>
+          </div>
+
+          <div class="percentile-bar" id="percentileBar"></div>
+
+          <div class="chart-box">
+            <div class="chart-header">
+              <strong>累计达成概率曲线（鼠标悬停可看任意抽数）</strong>
+              <div class="chart-legend" id="chartLegend"></div>
+            </div>
+            <div class="chart-svg-wrap">
+              <svg class="chart-svg" id="probChart" viewBox="0 0 700 240" preserveAspectRatio="none"></svg>
+              <div class="chart-tooltip" id="chartTooltip"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 2: Reverse Analysis -->
+        <div class="tab-panel" id="panel-reverse">
+          <div class="form-grid three-col">
+            <div class="field">
+              <label for="revPulls">实际投入抽数</label>
+              <div class="input-wrap has-unit">
+                <input type="number" id="revPulls" min="1" max="2000" step="1" value="100" />
+                <span class="input-unit">抽</span>
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="revMode">统计对象</label>
+              <select id="revMode">
+                <option value="up">目标 UP 数量（不含井兑换）</option>
+                <option value="ssr">最高稀有度总出金数（六星/SSR）</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="revActual">实际出货数量</label>
+              <div class="input-wrap has-unit">
+                <input type="number" id="revActual" min="0" max="150" step="1" value="1" />
+                <span class="input-unit">个</span>
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="revPity">开抽前已垫抽数</label>
+              <div class="input-wrap has-unit">
+                <input type="number" id="revPity" min="0" max="499" step="1" value="0" />
+                <span class="input-unit">抽</span>
+              </div>
+            </div>
+
+            <div class="field" id="revGuaranteeWrap" style="justify-content:center;">
+              <label class="checkbox-row">
+                <input type="checkbox" id="revGuaranteed" />
+                <span>开抽前已是大保底</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="verdict-banner" id="revVerdictBanner">
+            <div>
+              <div class="verdict-title" id="revVerdictTitle">--</div>
+              <div class="verdict-desc" id="revVerdictDesc"></div>
+            </div>
+            <div style="text-align:right;">
+              <div style="font-size:0.78rem; color:var(--text-muted);">该抽数平均期望出货</div>
+              <div style="font-size:1.3rem; font-weight:700;" id="revExpectedVal">--</div>
+            </div>
+          </div>
+
+          <div class="reverse-metrics">
+            <div class="stat-card">
+              <div class="stat-label">和你一样欧或更欧</div>
+              <div class="stat-value" id="revAtLeast">--</div>
+              <div class="stat-sub" id="revAtLeastSub"></div>
+            </div>
+
+            <div class="stat-card">
+              <div class="stat-label">和你一样非或更非</div>
+              <div class="stat-value" id="revAtMost">--</div>
+              <div class="stat-sub" id="revAtMostSub"></div>
+            </div>
+
+            <div class="stat-card">
+              <div class="stat-label">恰好出该数量的概率</div>
+              <div class="stat-value" id="revExact">--</div>
+              <div class="stat-sub" id="revExactSub"></div>
+            </div>
+          </div>
+
+          <div class="dist-box">
+            <div class="chart-header">
+              <strong>出货数量概率分布（高亮为你本次结果）</strong>
+            </div>
+            <div class="dist-list" id="revDistList"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="calculator.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
