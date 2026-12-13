@@ -1,11 +1,15 @@
 (function () {
   'use strict';
 
-  const { PRESETS, sanitizeRules, calculateForward, calculateReverse } = window.GachaCalc;
+  const { PRESETS, sanitizeRules, calculateForward, calculateDualUpForward, calculateReverse } =
+    window.GachaCalc;
 
   const $ = (id) => document.getElementById(id);
 
   let activePresetId = 'arknights_standard';
+  let activeForwardMode = 'single'; // 'single' | 'dual'
+  let activeConvType = 'arknights'; // 'arknights' | 'gbf' | 'generic'
+  let lastConvertedPulls = 0;
   let lastForwardResult = null;
 
   function fmtPct(val, digits = 2) {
@@ -43,6 +47,24 @@
     $('sparkPulls').value = preset.sparkPulls;
     $('firstUpPityPulls').value = preset.firstUpPityPulls;
     $('hasGuarantee').checked = preset.hasGuarantee;
+
+    // Sync dual-UP rates and resource converter tab with preset
+    if (preset.dualUpRateA && preset.dualUpRateB) {
+      $('fwdDualRateA').value = +(preset.dualUpRateA * 100).toFixed(4);
+      $('fwdDualRateB').value = +(preset.dualUpRateB * 100).toFixed(4);
+    } else {
+      const halfOrUp = Math.min(preset.upRate, 0.5);
+      $('fwdDualRateA').value = +(halfOrUp * 100).toFixed(4);
+      $('fwdDualRateB').value = +(halfOrUp * 100).toFixed(4);
+    }
+
+    if (presetId.startsWith('arknights')) {
+      setConverterTab('arknights');
+    } else if (presetId.startsWith('gbf')) {
+      setConverterTab('gbf');
+    } else {
+      setConverterTab('generic');
+    }
 
     // Suggest sensible default pull counts per pool type
     if (preset.sparkPulls >= 300) {
@@ -96,14 +118,81 @@
     parts.push(`<div>生效机制：<strong>${mechanics.join(' · ')}</strong></div>`);
     $('ruleSummary').innerHTML = parts.join('');
 
-    // Toggle guarantee checkboxes visibility depending on rule
+    // Toggle guarantee checkboxes visibility depending on rule & mode
     const showGuarantee = rules.hasGuarantee;
-    $('fwdGuaranteeWrap').style.display = showGuarantee ? '' : 'none';
+    $('fwdGuaranteeWrap').style.display = showGuarantee && activeForwardMode === 'single' ? '' : 'none';
     $('revGuaranteeWrap').style.display = showGuarantee ? '' : 'none';
     if (!showGuarantee) {
       $('fwdGuaranteed').checked = false;
       $('revGuaranteed').checked = false;
     }
+  }
+
+  function setForwardMode(mode) {
+    activeForwardMode = mode === 'dual' ? 'dual' : 'single';
+    document.querySelectorAll('.mode-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.fwdMode === activeForwardMode);
+    });
+    const isDual = activeForwardMode === 'dual';
+    $('fwdTargetField').style.display = isDual ? 'none' : '';
+    $('fwdDualAField').style.display = isDual ? '' : 'none';
+    $('fwdDualBField').style.display = isDual ? '' : 'none';
+    $('availTargetLabel').textContent = isDual ? '双 UP 全收集' : '达成目标';
+    $('queryTargetLabel').textContent = isDual ? '抽双 UP 毕业的概率' : '抽出目标的概率';
+    renderRuleSummary(readRulesFromUI());
+    renderForward();
+  }
+
+  function setConverterTab(type) {
+    activeConvType = type;
+    document.querySelectorAll('.conv-tab').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.conv === type);
+    });
+    ['arknights', 'gbf', 'generic'].forEach((id) => {
+      $('conv-' + id).style.display = id === type ? '' : 'none';
+    });
+    updateConverter();
+  }
+
+  function updateConverter() {
+    let totalPulls = 0;
+    let remainderText = '';
+
+    if (activeConvType === 'arknights') {
+      const orundum = Math.max(0, parseInt($('convAkOrundum').value, 10) || 0);
+      const prime = Math.max(0, parseInt($('convAkPrime').value, 10) || 0);
+      const usePrime = $('convAkUsePrime').checked;
+      const single = Math.max(0, parseInt($('convAkSingle').value, 10) || 0);
+      const ten = Math.max(0, parseInt($('convAkTen').value, 10) || 0);
+
+      const totalOrundum = orundum + (usePrime ? prime * 180 : 0);
+      const fromOrundum = Math.floor(totalOrundum / 600);
+      const rem = totalOrundum % 600;
+      totalPulls = fromOrundum + single + ten * 10;
+      remainderText = `（余 ${rem} 合成玉）`;
+    } else if (activeConvType === 'gbf') {
+      const crystal = Math.max(0, parseInt($('convGbfCrystal').value, 10) || 0);
+      const single = Math.max(0, parseInt($('convGbfSingle').value, 10) || 0);
+      const ten = Math.max(0, parseInt($('convGbfTen').value, 10) || 0);
+
+      const fromCrystal = Math.floor(crystal / 300);
+      const rem = crystal % 300;
+      totalPulls = fromCrystal + single + ten * 10;
+      remainderText = `（余 ${rem} 宝晶石）`;
+    } else {
+      const currency = Math.max(0, parseInt($('convGenCurrency').value, 10) || 0);
+      const cost = Math.max(1, parseInt($('convGenCost').value, 10) || 1);
+      const single = Math.max(0, parseInt($('convGenSingle').value, 10) || 0);
+      const ten = Math.max(0, parseInt($('convGenTen').value, 10) || 0);
+
+      const fromCurrency = Math.floor(currency / cost);
+      const rem = currency % cost;
+      totalPulls = fromCurrency + single + ten * 10;
+      remainderText = `（余 ${rem} 货币）`;
+    }
+
+    lastConvertedPulls = totalPulls;
+    $('convResultText').innerHTML = `折合总抽数：<strong>${totalPulls} 抽</strong> <span style="color:var(--text-muted);font-size:0.8rem;">${remainderText}</span>`;
   }
 
   function renderForward() {
@@ -114,13 +203,26 @@
     const isGuaranteed = $('fwdGuaranteed').checked;
     const queryPull = Math.max(1, parseInt($('fwdQueryPull').value, 10) || 1);
 
-    const res = calculateForward(rawRules, {
-      availablePulls,
-      queryPull,
-      targetCount,
-      currentPity,
-      isGuaranteed
-    });
+    let res;
+    if (activeForwardMode === 'dual') {
+      const upRateA = (parseFloat($('fwdDualRateA').value) || 0) / 100;
+      const upRateB = (parseFloat($('fwdDualRateB').value) || 0) / 100;
+      res = calculateDualUpForward(rawRules, {
+        availablePulls,
+        queryPull,
+        currentPity,
+        upRateA,
+        upRateB
+      });
+    } else {
+      res = calculateForward(rawRules, {
+        availablePulls,
+        queryPull,
+        targetCount,
+        currentPity,
+        isGuaranteed
+      });
+    }
     lastForwardResult = res;
 
     // Update slider bounds
@@ -137,13 +239,22 @@
     const availSubLines = [];
     if (res.hasSpark) {
       const sparkCount = Math.floor(res.availablePulls / res.rules.sparkPulls);
-      availSubLines.push(`<span>不计井（纯裸抽）达成概率：<strong>${fmtPct(res.availableProbRaw)}</strong></span>`);
       availSubLines.push(
-        `<span>当前抽数可触发井兑换：<strong>${sparkCount} 次</strong>（每 ${res.rules.sparkPulls} 抽 1 井）</span>`
+        `<span>不计井（纯裸抽）达成概率：<strong>${fmtPct(res.availableProbRaw)}</strong></span>`
       );
+      if (res.mode === 'dual') {
+        availSubLines.push(
+          `<span>当前可井 <strong>${sparkCount} 次</strong>（满 1 井只需裸抽出其一即可双毕业，满 2 井必双毕业）</span>`
+        );
+      } else {
+        availSubLines.push(
+          `<span>当前抽数可触发井兑换：<strong>${sparkCount} 次</strong>（每 ${res.rules.sparkPulls} 抽 1 井）</span>`
+        );
+      }
     } else {
+      const missDesc = res.mode === 'dual' ? '未能收齐双 UP' : `未达成 ${res.targetCount} 个目标`;
       availSubLines.push(
-        `<span>沉船（未达成 ${res.targetCount} 个目标）概率：<strong>${fmtPct(1 - res.availableProbRaw)}</strong></span>`
+        `<span>沉船（${missDesc}）概率：<strong>${fmtPct(1 - res.availableProbRaw)}</strong></span>`
       );
       const expText = res.expectedRaw.complete
         ? `${res.expectedRaw.value.toFixed(1)} 抽`
@@ -441,9 +552,50 @@
     });
 
     // Forward inputs
-    ['fwdPulls', 'fwdTarget', 'fwdPity', 'fwdGuaranteed', 'fwdQueryPull'].forEach((id) => {
+    [
+      'fwdPulls',
+      'fwdTarget',
+      'fwdPity',
+      'fwdGuaranteed',
+      'fwdQueryPull',
+      'fwdDualRateA',
+      'fwdDualRateB'
+    ].forEach((id) => {
       $(id).addEventListener('input', renderForward);
       $(id).addEventListener('change', renderForward);
+    });
+
+    document.querySelectorAll('.mode-btn').forEach((btn) => {
+      btn.addEventListener('click', () => setForwardMode(btn.dataset.fwdMode));
+    });
+
+    // Resource converter listeners
+    document.querySelectorAll('.conv-tab').forEach((btn) => {
+      btn.addEventListener('click', () => setConverterTab(btn.dataset.conv));
+    });
+
+    [
+      'convAkOrundum',
+      'convAkPrime',
+      'convAkUsePrime',
+      'convAkSingle',
+      'convAkTen',
+      'convGbfCrystal',
+      'convGbfSingle',
+      'convGbfTen',
+      'convGenCurrency',
+      'convGenCost',
+      'convGenSingle',
+      'convGenTen'
+    ].forEach((id) => {
+      $(id).addEventListener('input', updateConverter);
+      $(id).addEventListener('change', updateConverter);
+    });
+
+    $('convApplyBtn').addEventListener('click', () => {
+      const pulls = Math.max(1, Math.min(2000, lastConvertedPulls));
+      $('fwdPulls').value = String(pulls);
+      renderForward();
     });
 
     $('fwdQuerySlider').addEventListener('input', (e) => {
@@ -458,6 +610,7 @@
     });
 
     setupChartHover();
+    updateConverter();
     applyPreset(activePresetId);
   }
 

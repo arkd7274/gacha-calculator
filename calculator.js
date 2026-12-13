@@ -24,12 +24,14 @@
     arknights_limited: {
       id: 'arknights_limited',
       name: '明日方舟 · 限定双UP（单限定）',
-      description: '基础 2%，第 51 抽起每抽 +2%，99 抽硬保底，单限定占六星 35%，300 抽可井换 1 个。',
+      description: '基础 2%，第 51 抽起每抽 +2%，99 抽硬保底，双 UP 各占六星 35%（合计 70%），300 抽可井换 1 个。',
       baseRate: 0.02,
       softPityStart: 51,
       softPityStep: 0.02,
       hardPity: 99,
       upRate: 0.35,
+      dualUpRateA: 0.35,
+      dualUpRateB: 0.35,
       hasGuarantee: false,
       firstUpPityPulls: 0,
       sparkPulls: 300
@@ -370,6 +372,7 @@
 
     return {
       rules,
+      mode: 'single',
       availablePulls,
       queryPull,
       targetCount,
@@ -385,6 +388,160 @@
       expectedSpark,
       rawCurve: dp.rawReachCurve,
       sparkCurve: dp.sparkReachCurve,
+      chartMaxPulls
+    };
+  }
+
+  /**
+   * Exact DP for collecting both UP targets (A and B, at least 1 each).
+   * Mask states: 0 = none, 1 = only A, 2 = only B, 3 = both A and B.
+   */
+  function calculateDualUpForward(rawRules, params) {
+    const rules = sanitizeRules(rawRules);
+    const availablePulls = clamp(Math.floor(Number(params.availablePulls) || 0), 0, 2000);
+    const queryPull = clamp(Math.floor(Number(params.queryPull) || 0), 0, 2000);
+    const currentPity = Math.max(0, Math.floor(Number(params.currentPity) || 0));
+
+    let upRateA = clamp(Number(params.upRateA) || rules.upRate, 0.000001, 1);
+    let upRateB = clamp(Number(params.upRateB) || rules.upRate, 0.000001, 1);
+    if (upRateA + upRateB > 1) {
+      const total = upRateA + upRateB;
+      upRateA /= total;
+      upRateB /= total;
+    }
+    const offRate = Math.max(0, 1 - upRateA - upRateB);
+
+    const minRate = Math.min(upRateA, upRateB);
+    const roughExpected = Math.ceil(1.5 / Math.max(rules.baseRate * minRate, 0.001));
+    let horizon = Math.max(availablePulls, queryPull, 300, Math.min(2500, roughExpected * 3));
+    if (rules.sparkPulls > 0) {
+      horizon = Math.max(horizon, Math.min(2500, rules.sparkPulls * 2));
+    }
+    horizon = clamp(horizon, 100, 2500);
+
+    const hasPityState = rules.hardPity > 0;
+    const pityStates = hasPityState ? rules.hardPity : 1;
+    const startPity = hasPityState ? clamp(currentPity, 0, pityStates - 1) : 0;
+
+    const maskStates = 4; // 0: none, 1: A, 2: B, 3: A+B
+    const totalStates = pityStates * maskStates;
+    let curr = new Float64Array(totalStates);
+    let next = new Float64Array(totalStates);
+    const idx = (p, m) => p * maskStates + m;
+    curr[idx(startPity, 0)] = 1;
+
+    const hitRates = new Float64Array(pityStates);
+    for (let p = 0; p < pityStates; p++) {
+      hitRates[p] = getPullHitRate(rules, p);
+    }
+
+    const rawCurve = new Float64Array(horizon + 1);
+    const sparkCurve = new Float64Array(horizon + 1);
+
+    const recordStep = (step) => {
+      let m0 = 0;
+      let m1 = 0;
+      let m2 = 0;
+      let m3 = 0;
+      for (let p = 0; p < pityStates; p++) {
+        const base = p * maskStates;
+        m0 += curr[base];
+        m1 += curr[base + 1];
+        m2 += curr[base + 2];
+        m3 += curr[base + 3];
+      }
+      rawCurve[step] = clamp(m3, 0, 1);
+
+      const sparks = rules.sparkPulls > 0 ? Math.floor(step / rules.sparkPulls) : 0;
+      if (sparks >= 2) {
+        sparkCurve[step] = 1;
+      } else if (sparks === 1) {
+        sparkCurve[step] = clamp(m1 + m2 + m3, 0, 1);
+      } else {
+        sparkCurve[step] = rawCurve[step];
+      }
+    };
+
+    recordStep(0);
+
+    for (let step = 1; step <= horizon; step++) {
+      next.fill(0);
+      for (let p = 0; p < pityStates; p++) {
+        const hitRate = hitRates[p];
+        const missRate = 1 - hitRate;
+        const nextPityMiss = hasPityState ? Math.min(p + 1, pityStates - 1) : 0;
+        const base = p * maskStates;
+
+        for (let m = 0; m < maskStates; m++) {
+          const prob = curr[base + m];
+          if (prob === 0) continue;
+
+          if (missRate > 0) {
+            next[idx(nextPityMiss, m)] += prob * missRate;
+          }
+          if (hitRate > 0) {
+            const hitProb = prob * hitRate;
+            if (upRateA > 0) next[idx(0, m | 1)] += hitProb * upRateA;
+            if (upRateB > 0) next[idx(0, m | 2)] += hitProb * upRateB;
+            if (offRate > 0) next[idx(0, m)] += hitProb * offRate;
+          }
+        }
+      }
+
+      const tmp = curr;
+      curr = next;
+      next = tmp;
+      recordStep(step);
+    }
+
+    const useSpark = rules.sparkPulls > 0;
+    const primaryCurve = useSpark ? sparkCurve : rawCurve;
+
+    const availableProbRaw = rawCurve[availablePulls];
+    const availableProbSpark = sparkCurve[availablePulls];
+    const queryProbRaw = rawCurve[queryPull];
+    const queryProbSpark = sparkCurve[queryPull];
+    const queryExactPullRaw =
+      queryPull === 0 ? 0 : Math.max(0, rawCurve[queryPull] - rawCurve[queryPull - 1]);
+    const queryExactPullSpark =
+      queryPull === 0 ? 0 : Math.max(0, sparkCurve[queryPull] - sparkCurve[queryPull - 1]);
+
+    const percentiles = [0.5, 0.8, 0.9, 0.95, 0.99].map((p) => ({
+      prob: p,
+      pullsRaw: findPercentile(rawCurve, p),
+      pullsSpark: useSpark ? findPercentile(sparkCurve, p) : null
+    }));
+
+    const expectedRaw = computeExpectedPulls(rawCurve);
+    const expectedSpark = useSpark ? computeExpectedPulls(sparkCurve) : null;
+
+    const p99 = findPercentile(primaryCurve, 0.99);
+    const chartMaxPulls = clamp(
+      Math.max(availablePulls, queryPull, p99 ? Math.ceil(p99 * 1.05) : Math.min(horizon, 600), 60),
+      60,
+      horizon
+    );
+
+    return {
+      rules,
+      mode: 'dual',
+      upRateA,
+      upRateB,
+      availablePulls,
+      queryPull,
+      targetCount: 2,
+      hasSpark: useSpark,
+      availableProbRaw,
+      availableProbSpark,
+      queryProbRaw,
+      queryProbSpark,
+      queryExactPullRaw,
+      queryExactPullSpark,
+      percentiles,
+      expectedRaw,
+      expectedSpark,
+      rawCurve,
+      sparkCurve,
       chartMaxPulls
     };
   }
@@ -496,6 +653,7 @@
     sanitizeRules,
     getPullHitRate,
     calculateForward,
+    calculateDualUpForward,
     calculateReverse
   };
 });

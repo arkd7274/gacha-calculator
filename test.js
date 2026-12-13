@@ -1,5 +1,5 @@
 const assert = require('assert');
-const { PRESETS, calculateForward, calculateReverse } = require('./calculator.js');
+const { PRESETS, calculateForward, calculateDualUpForward, calculateReverse } = require('./calculator.js');
 
 function assertClose(actual, expected, eps = 1e-9, label = '') {
   assert(
@@ -100,6 +100,38 @@ function assertClose(actual, expected, eps = 1e-9, label = '') {
     isGuaranteed: true
   });
   assertClose(fwdGuar.availableProbRaw, 1.0, 1e-9, '50/50 guaranteed 90 pulls');
+}
+
+// 5. Dual-UP exact collection verification (inclusion-exclusion on GBF 6% + Arknights Limited)
+{
+  const gbf = PRESETS.gbf_fest;
+  const dualGbf = calculateDualUpForward(gbf, {
+    availablePulls: 300,
+    queryPull: 600,
+    currentPity: 0,
+    upRateA: 0.05, // 0.3% per pull
+    upRateB: 0.05  // 0.3% per pull
+  });
+  const pA = 0.003;
+  const pB = 0.003;
+  const expectedRaw300 =
+    1 - Math.pow(1 - pA, 300) - Math.pow(1 - pB, 300) + Math.pow(1 - pA - pB, 300);
+  const expectedSpark300 = 1 - Math.pow(1 - pA - pB, 300);
+
+  assertClose(dualGbf.availableProbRaw, expectedRaw300, 1e-9, 'GBF dual-UP 300 raw prob');
+  assertClose(dualGbf.availableProbSpark, expectedSpark300, 1e-9, 'GBF dual-UP 300 spark prob');
+  assertClose(dualGbf.queryProbSpark, 1.0, 1e-9, 'GBF dual-UP 600 2-spark guaranteed');
+
+  const akLim = PRESETS.arknights_limited;
+  const dualAk = calculateDualUpForward(akLim, {
+    availablePulls: 300,
+    queryPull: 299,
+    currentPity: 0,
+    upRateA: 0.35,
+    upRateB: 0.35
+  });
+  assert(dualAk.availableProbSpark > dualAk.availableProbRaw, 'Arknights dual-UP 300 spark > raw');
+  assertClose(dualAk.queryProbSpark, dualAk.queryProbRaw, 1e-9, 'Arknights dual-UP 299 no spark');
 }
 
 console.log('All probability verification tests passed.');

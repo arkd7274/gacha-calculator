@@ -110,6 +110,100 @@
 
         <!-- Tab 1: Forward Prediction -->
         <div class="tab-panel active" id="panel-forward">
+          <!-- Resource to pulls converter -->
+          <details class="converter-box" id="converterBox">
+            <summary>
+              <span>资源自动换算抽数（合成玉 / 宝晶石 / 抽卡券）</span>
+              <span class="converter-summary-hint">点击展开</span>
+            </summary>
+            <div class="converter-body">
+              <div class="converter-tabs">
+                <button type="button" class="conv-tab active" data-conv="arknights">明日方舟</button>
+                <button type="button" class="conv-tab" data-conv="gbf">碧蓝幻想</button>
+                <button type="button" class="conv-tab" data-conv="generic">通用自定义</button>
+              </div>
+
+              <!-- Arknights Converter -->
+              <div class="conv-panel" id="conv-arknights">
+                <div class="form-grid">
+                  <div class="field">
+                    <label for="convAkOrundum">合成玉（600 / 抽）</label>
+                    <input type="number" id="convAkOrundum" min="0" step="600" value="36000" />
+                  </div>
+                  <div class="field">
+                    <label for="convAkPrime">至纯源石（1 源石 = 180 玉）</label>
+                    <input type="number" id="convAkPrime" min="0" step="1" value="0" />
+                  </div>
+                  <div class="field">
+                    <label for="convAkSingle">单抽寻访凭证</label>
+                    <input type="number" id="convAkSingle" min="0" step="1" value="10" />
+                  </div>
+                  <div class="field">
+                    <label for="convAkTen">十连寻访凭证</label>
+                    <input type="number" id="convAkTen" min="0" step="1" value="2" />
+                  </div>
+                  <div class="field full">
+                    <label class="checkbox-row">
+                      <input type="checkbox" id="convAkUsePrime" checked />
+                      <span>把至纯源石折算进合成玉一起计算</span>
+                    </label>
+                  </div>
+                </div>
+              </div>
+
+              <!-- GBF Converter -->
+              <div class="conv-panel" id="conv-gbf" style="display:none;">
+                <div class="form-grid three-col">
+                  <div class="field">
+                    <label for="convGbfCrystal">宝晶石（300 / 抽）</label>
+                    <input type="number" id="convGbfCrystal" min="0" step="300" value="60000" />
+                  </div>
+                  <div class="field">
+                    <label for="convGbfSingle">单抽券</label>
+                    <input type="number" id="convGbfSingle" min="0" step="1" value="30" />
+                  </div>
+                  <div class="field">
+                    <label for="convGbfTen">十连券</label>
+                    <input type="number" id="convGbfTen" min="0" step="1" value="5" />
+                  </div>
+                </div>
+              </div>
+
+              <!-- Generic Converter -->
+              <div class="conv-panel" id="conv-generic" style="display:none;">
+                <div class="form-grid">
+                  <div class="field">
+                    <label for="convGenCurrency">现有抽卡货币</label>
+                    <input type="number" id="convGenCurrency" min="0" step="100" value="16000" />
+                  </div>
+                  <div class="field">
+                    <label for="convGenCost">单抽消耗货币</label>
+                    <input type="number" id="convGenCost" min="1" step="10" value="160" />
+                  </div>
+                  <div class="field">
+                    <label for="convGenSingle">单抽券</label>
+                    <input type="number" id="convGenSingle" min="0" step="1" value="0" />
+                  </div>
+                  <div class="field">
+                    <label for="convGenTen">十连券</label>
+                    <input type="number" id="convGenTen" min="0" step="1" value="0" />
+                  </div>
+                </div>
+              </div>
+
+              <div class="converter-footer">
+                <div class="converter-result" id="convResultText">折合总抽数：<strong>0 抽</strong></div>
+                <button type="button" class="btn-primary-sm" id="convApplyBtn">填入现有抽数</button>
+              </div>
+            </div>
+          </details>
+
+          <!-- Target mode switch -->
+          <div class="mode-switch" role="tablist" aria-label="目标模式">
+            <button type="button" class="mode-btn active" data-fwd-mode="single">单目标 UP</button>
+            <button type="button" class="mode-btn" data-fwd-mode="dual">双 UP 全收集（A + B 都要）</button>
+          </div>
+
           <div class="form-grid three-col">
             <div class="field">
               <label for="fwdPulls">现有抽数</label>
@@ -119,7 +213,7 @@
               </div>
             </div>
 
-            <div class="field">
+            <div class="field" id="fwdTargetField">
               <label for="fwdTarget">期望目标 UP 数量</label>
               <div class="input-wrap has-unit">
                 <input type="number" id="fwdTarget" min="1" max="20" step="1" value="1" />
@@ -135,6 +229,22 @@
               </div>
             </div>
 
+            <div class="field" id="fwdDualAField" style="display:none;">
+              <label for="fwdDualRateA">UP 目标 A 占出金</label>
+              <div class="input-wrap has-unit">
+                <input type="number" id="fwdDualRateA" min="0.01" max="100" step="1" value="35" />
+                <span class="input-unit">%</span>
+              </div>
+            </div>
+
+            <div class="field" id="fwdDualBField" style="display:none;">
+              <label for="fwdDualRateB">UP 目标 B 占出金</label>
+              <div class="input-wrap has-unit">
+                <input type="number" id="fwdDualRateB" min="0.01" max="100" step="1" value="35" />
+                <span class="input-unit">%</span>
+              </div>
+            </div>
+
             <div class="field full" id="fwdGuaranteeWrap">
               <label class="checkbox-row">
                 <input type="checkbox" id="fwdGuaranteed" />
@@ -146,7 +256,7 @@
           <div class="stat-grid">
             <div class="stat-card">
               <div class="stat-label">
-                <span>现有 <strong id="availPullLabel">100</strong> 抽达成目标的概率</span>
+                <span>现有 <strong id="availPullLabel">100</strong> 抽<span id="availTargetLabel">达成目标</span>的概率</span>
                 <span class="badge" id="availSparkBadge" style="display:none;">含井</span>
               </div>
               <div class="stat-value" id="availProbMain">--</div>
@@ -157,7 +267,7 @@
               <div class="query-inline">
                 <span>速查：</span>
                 <input type="number" id="fwdQueryPull" min="1" max="2000" step="1" value="50" />
-                <span>抽出目标的概率</span>
+                <span id="queryTargetLabel">抽出目标的概率</span>
               </div>
               <div class="stat-value" id="queryProbMain">--</div>
               <div class="stat-sub" id="queryProbSub"></div>
