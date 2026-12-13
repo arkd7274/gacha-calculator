@@ -30,6 +30,7 @@
       hardPity: parseInt($('hardPity').value, 10) || 0,
       sparkPulls: parseInt($('sparkPulls').value, 10) || 0,
       firstUpPityPulls: parseInt($('firstUpPityPulls').value, 10) || 0,
+      firstUpHardPulls: parseInt($('firstUpHardPulls').value, 10) || 0,
       hasGuarantee: $('hasGuarantee').checked
     };
   }
@@ -45,7 +46,8 @@
     $('softPityStep').value = +(preset.softPityStep * 100).toFixed(4);
     $('hardPity').value = preset.hardPity;
     $('sparkPulls').value = preset.sparkPulls;
-    $('firstUpPityPulls').value = preset.firstUpPityPulls;
+    $('firstUpPityPulls').value = preset.firstUpPityPulls || 0;
+    $('firstUpHardPulls').value = preset.firstUpHardPulls || 0;
     $('hasGuarantee').checked = preset.hasGuarantee;
 
     // Sync dual-UP rates and resource converter tab with preset
@@ -60,6 +62,8 @@
 
     if (presetId.startsWith('arknights')) {
       setConverterTab('arknights');
+    } else if (presetId.startsWith('endfield')) {
+      setConverterTab('endfield');
     } else if (presetId.startsWith('gbf')) {
       setConverterTab('gbf');
     } else {
@@ -67,7 +71,11 @@
     }
 
     // Suggest sensible default pull counts per pool type
-    if (preset.sparkPulls >= 300) {
+    if (presetId === 'endfield_featured') {
+      $('fwdPulls').value = 120;
+      $('fwdQueryPull').value = 80;
+      $('revPulls').value = 120;
+    } else if (preset.sparkPulls >= 300) {
       $('fwdPulls').value = 300;
       $('fwdQueryPull').value = 100;
       $('revPulls').value = 300;
@@ -113,7 +121,8 @@
     }
     if (rules.hasGuarantee) mechanics.push('大小保底');
     if (rules.firstUpPityPulls > 0) mechanics.push(`${rules.firstUpPityPulls} 抽首次定向保底`);
-    if (rules.sparkPulls > 0) mechanics.push(`${rules.sparkPulls} 抽一井`);
+    if (rules.firstUpHardPulls > 0) mechanics.push(`第 ${rules.firstUpHardPulls} 抽首轮必出 UP`);
+    if (rules.sparkPulls > 0) mechanics.push(`${rules.sparkPulls} 抽一井/信物`);
 
     parts.push(`<div>生效机制：<strong>${mechanics.join(' · ')}</strong></div>`);
     $('ruleSummary').innerHTML = parts.join('');
@@ -148,7 +157,7 @@
     document.querySelectorAll('.conv-tab').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.conv === type);
     });
-    ['arknights', 'gbf', 'generic'].forEach((id) => {
+    ['arknights', 'endfield', 'gbf', 'generic'].forEach((id) => {
       $('conv-' + id).style.display = id === type ? '' : 'none';
     });
     updateConverter();
@@ -170,6 +179,15 @@
       const rem = totalOrundum % 600;
       totalPulls = fromOrundum + single + ten * 10;
       remainderText = `（余 ${rem} 合成玉）`;
+    } else if (activeConvType === 'endfield') {
+      const jade = Math.max(0, parseInt($('convEfJade').value, 10) || 0);
+      const single = Math.max(0, parseInt($('convEfSingle').value, 10) || 0);
+      const ten = Math.max(0, parseInt($('convEfTen').value, 10) || 0);
+
+      const fromJade = Math.floor(jade / 500);
+      const rem = jade % 500;
+      totalPulls = fromJade + single + ten * 10;
+      remainderText = `（余 ${rem} 嵌晶玉）`;
     } else if (activeConvType === 'gbf') {
       const crystal = Math.max(0, parseInt($('convGbfCrystal').value, 10) || 0);
       const single = Math.max(0, parseInt($('convGbfSingle').value, 10) || 0);
@@ -539,6 +557,7 @@
       'hardPity',
       'sparkPulls',
       'firstUpPityPulls',
+      'firstUpHardPulls',
       'hasGuarantee'
     ].forEach((id) => {
       $(id).addEventListener('input', () => {
@@ -580,6 +599,9 @@
       'convAkUsePrime',
       'convAkSingle',
       'convAkTen',
+      'convEfJade',
+      'convEfSingle',
+      'convEfTen',
       'convGbfCrystal',
       'convGbfSingle',
       'convGbfTen',

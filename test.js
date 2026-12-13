@@ -134,4 +134,42 @@ function assertClose(actual, expected, eps = 1e-9, label = '') {
   assertClose(dualAk.queryProbSpark, dualAk.queryProbRaw, 1e-9, 'Arknights dual-UP 299 no spark');
 }
 
+// 6. Arknights: Endfield Featured Banner (0.8%, soft 66 +5%, hard 80, 50% UP, 120 hard first UP, 240 token)
+{
+  const ef = PRESETS.endfield_featured;
+
+  // 80 pulls guarantees a 6-star
+  const efSsr = calculateForward({ ...ef, upRate: 1, firstUpHardPulls: 0, sparkPulls: 0 }, {
+    availablePulls: 80,
+    queryPull: 79,
+    targetCount: 1,
+    currentPity: 0,
+    isGuaranteed: false
+  });
+  assertClose(efSsr.availableProbRaw, 1.0, 1e-9, 'Endfield 80 pulls guaranteed 6-star');
+  assert(efSsr.queryProbRaw < 1.0, 'Endfield 79 pulls < 100%');
+
+  // 120 pulls guarantees 1st UP directly
+  const ef1 = calculateForward(ef, {
+    availablePulls: 120,
+    queryPull: 119,
+    targetCount: 1,
+    currentPity: 0,
+    isGuaranteed: false
+  });
+  assert(ef1.queryProbRaw < 1.0 && ef1.queryProbRaw > 0.5, 'Endfield 119 pulls < 100%');
+  assertClose(ef1.availableProbRaw, 1.0, 1e-9, 'Endfield 120 pulls guaranteed 1st UP');
+
+  // 240 pulls guarantees 2 UPs with 240-pull token (1 from <=120 guarantee + 1 token)
+  const ef2 = calculateForward(ef, {
+    availablePulls: 240,
+    queryPull: 239,
+    targetCount: 2,
+    currentPity: 0,
+    isGuaranteed: false
+  });
+  assert(ef2.queryProbSpark < 1.0, 'Endfield 239 pulls < 100% for 2 UPs');
+  assertClose(ef2.availableProbSpark, 1.0, 1e-9, 'Endfield 240 pulls guaranteed 2 UPs with token');
+}
+
 console.log('All probability verification tests passed.');

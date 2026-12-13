@@ -34,7 +34,22 @@
       dualUpRateB: 0.35,
       hasGuarantee: false,
       firstUpPityPulls: 0,
+      firstUpHardPulls: 0,
       sparkPulls: 300
+    },
+    endfield_featured: {
+      id: 'endfield_featured',
+      name: '终末地 · 特许寻访',
+      description: '基础 0.8%，第 66 抽起每抽 +5%，80 抽小保底（50% UP），前 119 抽未出 UP 则第 120 抽直接必出（仅一次），每 240 抽送 1 个 UP 信物。',
+      baseRate: 0.008,
+      softPityStart: 66,
+      softPityStep: 0.05,
+      hardPity: 80,
+      upRate: 0.5,
+      hasGuarantee: false,
+      firstUpPityPulls: 0,
+      firstUpHardPulls: 120,
+      sparkPulls: 240
     },
     gbf_fest: {
       id: 'gbf_fest',
@@ -102,6 +117,7 @@
     const upRate = clamp(Number(raw.upRate) || 0, 0.000001, 1);
     const hasGuarantee = Boolean(raw.hasGuarantee);
     const firstUpPityPulls = Math.max(0, Math.floor(Number(raw.firstUpPityPulls) || 0));
+    const firstUpHardPulls = Math.max(0, Math.floor(Number(raw.firstUpHardPulls) || 0));
     const sparkPulls = Math.max(0, Math.floor(Number(raw.sparkPulls) || 0));
 
     // If soft pity increases probability up to 100%, infer an effective hard pity cap
@@ -127,6 +143,7 @@
       upRate,
       hasGuarantee,
       firstUpPityPulls,
+      firstUpHardPulls,
       sparkPulls
     };
   }
@@ -223,6 +240,8 @@
       next.fill(0);
       const triggerFirstUpPity =
         mode === 'up' && rules.firstUpPityPulls > 0 && step === rules.firstUpPityPulls;
+      const triggerFirstUpHard =
+        mode === 'up' && rules.firstUpHardPulls > 0 && step === rules.firstUpHardPulls;
 
       for (let p = 0; p < pityStates; p++) {
         const hitRate = hitRates[p];
@@ -234,6 +253,14 @@
           for (let c = 0; c < countStates; c++) {
             const prob = curr[base + c];
             if (prob === 0) continue;
+
+            // Direct first-UP hard guarantee on this exact pull (e.g. Endfield 120th pull)
+            if (triggerFirstUpHard && c === 0) {
+              cumulativeExpected += prob;
+              const nextC = Math.min(1, maxCount);
+              next[idx(0, 0, nextC)] += prob;
+              continue;
+            }
 
             // 1) Miss top rarity
             if (missRate > 0) {

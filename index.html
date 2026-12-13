@@ -91,6 +91,15 @@
           </div>
 
           <div class="field full">
+            <label for="firstUpHardPulls">首轮硬直通大保底（如终末地 120 抽）</label>
+            <div class="input-wrap has-unit">
+              <input type="number" id="firstUpHardPulls" min="0" max="1000" step="10" value="0" />
+              <span class="input-unit">抽</span>
+            </div>
+            <span class="field-hint">前 N-1 抽未出 UP 时，第 N 抽直接必出当期 UP（仅触发一次，填 0 关闭）</span>
+          </div>
+
+          <div class="field full">
             <label class="checkbox-row">
               <input type="checkbox" id="hasGuarantee" />
               <span>开启常规大小保底（出金歪了后，下次出金必为目标 UP）</span>
@@ -113,12 +122,13 @@
           <!-- Resource to pulls converter -->
           <details class="converter-box" id="converterBox">
             <summary>
-              <span>资源自动换算抽数（合成玉 / 宝晶石 / 抽卡券）</span>
+              <span>资源自动换算抽数（合成玉 / 嵌晶玉 / 宝晶石 / 抽卡券）</span>
               <span class="converter-summary-hint">点击展开</span>
             </summary>
             <div class="converter-body">
               <div class="converter-tabs">
                 <button type="button" class="conv-tab active" data-conv="arknights">明日方舟</button>
+                <button type="button" class="conv-tab" data-conv="endfield">终末地</button>
                 <button type="button" class="conv-tab" data-conv="gbf">碧蓝幻想</button>
                 <button type="button" class="conv-tab" data-conv="generic">通用自定义</button>
               </div>
@@ -147,6 +157,24 @@
                       <input type="checkbox" id="convAkUsePrime" checked />
                       <span>把至纯源石折算进合成玉一起计算</span>
                     </label>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Endfield Converter -->
+              <div class="conv-panel" id="conv-endfield" style="display:none;">
+                <div class="form-grid three-col">
+                  <div class="field">
+                    <label for="convEfJade">嵌晶玉（500 / 抽）</label>
+                    <input type="number" id="convEfJade" min="0" step="500" value="40000" />
+                  </div>
+                  <div class="field">
+                    <label for="convEfSingle">单抽凭证</label>
+                    <input type="number" id="convEfSingle" min="0" step="1" value="10" />
+                  </div>
+                  <div class="field">
+                    <label for="convEfTen">十连凭证</label>
+                    <input type="number" id="convEfTen" min="0" step="1" value="2" />
                   </div>
                 </div>
               </div>
